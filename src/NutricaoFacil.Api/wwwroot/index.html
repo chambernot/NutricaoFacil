@@ -1,0 +1,1206 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nutrição Facil - Portal da Nutricionista</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <!-- Chart.js para os gráficos de progresso -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-50 font-sans antialiased" x-data="nutriApp()">
+
+    <!-- TELA DE LOGIN -->
+    <div x-show="!isLoggedIn" class="min-h-screen flex items-center justify-center px-4">
+        <div class="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
+            <div class="text-center mb-8">
+                <h1 class="text-2xl font-bold text-gray-900">Nutrição Facil 🥗</h1>
+                <p class="text-sm text-gray-500 mt-1">Portal de Gestão Nutricional</p>
+            </div>
+            <form @submit.prevent="login">
+                <div class="mb-4">
+                    <label class="block text-xs font-semibold uppercase text-gray-600 mb-2">Sua Chave de Acesso (API Key)</label>
+                    <input type="password" x-model="apiKeyInput" required
+                           class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-emerald-500 focus:outline-none text-sm"
+                           placeholder="Ex: nutri_key_carla123">
+                </div>
+                <button type="submit"
+                        class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-xl transition duration-200 shadow-lg shadow-emerald-600/20">
+                    Entrar no Painel
+                </button>
+            </form>
+            <div x-show="loginError" x-text="loginErrorMessage" class="mt-4 p-3 bg-red-50 text-red-700 rounded-xl text-xs text-center font-medium"></div>
+            <p class="text-xs text-center text-gray-400 mt-6">Acesso restrito a profissionais cadastrados.</p>
+        </div>
+    </div>
+
+    <!-- PAINEL PRINCIPAL -->
+    <div x-show="isLoggedIn" class="min-h-screen flex flex-col" style="display: none;">
+        <!-- Header -->
+        <header class="bg-white border-b border-gray-200 sticky top-0 z-50">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <span class="text-xl font-black text-emerald-600">Nutrição Facil</span>
+                    <span class="bg-emerald-50 text-emerald-700 text-xs px-2.5 py-1 rounded-full font-medium" x-text="nutriName"></span>
+                </div>
+                <button @click="logout" class="text-sm font-medium text-gray-500 hover:text-red-600 transition">
+                    Sair da Conta
+                </button>
+            </div>
+        </header>
+
+        <!-- Conteúdo Principal -->
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
+
+            <!-- ABAS MOBILE -->
+            <div class="lg:hidden flex p-1 bg-gray-200/50 rounded-xl mb-6">
+                <button @click="mobileTab = 'list'"
+                        :class="mobileTab === 'list' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500'"
+                        class="flex-1 py-2 text-sm font-bold rounded-lg transition duration-200">
+                    👥 Pacientes
+                </button>
+                <button @click="mobileTab = 'form'"
+                        :class="mobileTab === 'form' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500'"
+                        class="flex-1 py-2 text-sm font-bold rounded-lg transition duration-200">
+                    📋 Nova Dieta
+                </button>
+            </div>
+
+            <!-- GRID PRINCIPAL -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+                <!-- Coluna Esquerda: Formulário -->
+                <div class="lg:col-span-1 bg-white rounded-2xl shadow-sm border border-gray-200 p-6 h-fit"
+                     :class="mobileTab === 'form' ? 'block' : 'hidden lg:block'">
+
+                    <h2 class="text-lg font-bold text-gray-900 mb-1" x-text="isEditing ? 'Editar Dieta do Paciente' : 'Prescrever Dieta'"></h2>
+                    <p class="text-xs text-gray-500 mb-6">Cadastre manualmente ou use a IA por texto, foto ou PDF.</p>
+
+                    <!-- BLOCO DE EXTRAÇÃO INTELIGENTE POR IA -->
+                    <div class="mb-6 p-4 bg-emerald-50/60 rounded-xl border border-emerald-100">
+                        <label class="block text-xs font-bold uppercase text-emerald-800 mb-1">✨ Extração Inteligente (IA)</label>
+                        <p class="text-[11px] text-gray-500 mb-2">Cole o texto da dieta ou faça upload de uma foto/PDF do cardápio.</p>
+
+                        <textarea x-model="aiRawText" rows="2" placeholder="Instruções ou observações adicionais..."
+                                  class="w-full px-3 py-2 rounded-lg border border-emerald-200 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white mb-2"></textarea>
+
+                        <div class="mb-3">
+                            <label class="block text-[10px] font-bold uppercase text-emerald-700 mb-1">Anexar Foto ou PDF da Dieta</label>
+                            <input type="file" @change="handleFileSelect" accept="image/*,.pdf"
+                                   class="w-full text-xs text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-100 file:text-emerald-800 hover:file:bg-emerald-200 cursor-pointer">
+                            <span x-show="selectedFileName" class="block text-[10px] text-emerald-600 mt-1 font-medium truncate" x-text="'Arquivo selecionado: ' + selectedFileName"></span>
+                        </div>
+
+                        <button type="button" @click="extractWithAI" :disabled="isExtracting"
+                                class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2 rounded-lg transition duration-200 text-xs shadow-sm flex items-center justify-center space-x-2">
+                            <span x-show="!isExtracting">🤖 Analisar com Gemini IA</span>
+                            <span x-show="isExtracting">Processando documento...</span>
+                        </button>
+                    </div>
+
+                    <form @submit.prevent="saveDiet" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Telefone do Paciente (WhatsApp)</label>
+                            <input type="text" x-model="form.patientPhone" required placeholder="5511988887777"
+                                   class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        </div>
+
+                        <!-- PERFIL CLÍNICO & GUARDRAILS -->
+                        <div class="pt-2 pb-1 border-t border-gray-100">
+                            <h3 class="text-xs font-bold text-gray-800 mb-3 uppercase tracking-wider">Perfil Clínico e Segurança</h3>
+
+                            <div class="mb-3">
+                                <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Objetivo Principal</label>
+                                <select x-model="form.mainGoal" class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                                    <option value="Emagrecimento">Emagrecimento (Déficit Calórico)</option>
+                                    <option value="Hipertrofia">Hipertrofia (Ganho de Massa)</option>
+                                    <option value="Manutenção Saudável">Manutenção Saudável</option>
+                                    <option value="Controle de Patologia">Controle de Doença/Patologia</option>
+                                </select>
+                            </div>
+
+                            <!-- 🛡️ CAMPO DE GUARDRAILS -->
+                            <div class="mb-3 p-3 bg-red-50/40 rounded-xl border border-red-100">
+                                <label class="block text-xs font-bold uppercase text-red-800 mb-1 flex items-center justify-between">
+                                    <span>🛡️ Guardrails / Protocolo da IA</span>
+                                    <span class="text-[10px] text-red-500 font-normal">Estrito</span>
+                                </label>
+                                <p class="text-[10px] text-gray-500 mb-2">Instrução restrita que o assistente de IA deve seguir obrigatoriamente nas sugestões.</p>
+                                <textarea x-model="form.clinicalProtocol" rows="2" placeholder="Ex: Dieta Low FODMAP estrita. Proibido sugerir maçã, alho, cebola, feijão ou leite de vaca."
+                                          class="w-full px-3 py-2 rounded-lg border border-red-200 text-xs focus:ring-2 focus:ring-red-400 focus:outline-none bg-white"></textarea>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Restrições Médicas / Alergias</label>
+                                <input type="text" x-model="form.dietaryRestrictions" placeholder="Ex: Intolerância a lactose..."
+                                       class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Aversões Alimentares</label>
+                                <input type="text" x-model="form.favoriteFoods" placeholder="Ex: Não gosta de ovo..."
+                                       class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                            </div>
+                        </div>
+
+                        <!-- METAS DIÁRIAS -->
+                        <div class="pt-2 pb-1 border-t border-gray-100">
+                            <h3 class="text-xs font-bold text-gray-800 mb-3 uppercase tracking-wider">Metas Diárias</h3>
+                            <div class="grid grid-cols-2 gap-3 mb-3">
+                                <div>
+                                    <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Calorias (Kcal)</label>
+                                    <input type="number" x-model="form.calories" required placeholder="1800"
+                                           class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Proteína (g)</label>
+                                    <input type="number" step="0.1" x-model="form.protein" required placeholder="130"
+                                           class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2 mb-3">
+                                <div>
+                                    <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Carbo (g)</label>
+                                    <input type="number" step="0.1" x-model="form.carbs" required placeholder="180"
+                                           class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold uppercase text-gray-600 mb-1">Gordura (g)</label>
+                                    <input type="number" step="0.1" x-model="form.fat" required placeholder="50"
+                                           class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold uppercase text-emerald-700 mb-1">💧 Água (ml)</label>
+                                    <input type="number" step="50" x-model="form.waterMl" required placeholder="2500"
+                                           class="w-full px-3 py-2 rounded-lg border border-emerald-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-emerald-50/30">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 📋 CARDÁPIO DETALHADO + BOTÃO GERADOR COM IA -->
+                        <div class="pt-2 border-t border-gray-100">
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-xs font-semibold uppercase text-gray-600">Cardápio Detalhado</label>
+                                <button type="button" @click="generateMealPlanWithAI" :disabled="isGeneratingPlan"
+                                        class="text-[11px] font-bold text-emerald-700 bg-emerald-100 hover:bg-emerald-200 px-2.5 py-1 rounded-lg transition flex items-center space-x-1 cursor-pointer">
+                                    <span x-show="!isGeneratingPlan">✨ Gerar com IA</span>
+                                    <span x-show="isGeneratingPlan">Gerando...</span>
+                                </button>
+                            </div>
+                            <textarea x-model="form.prescribedMealPlan" rows="4" placeholder="Ex: Café: 2 ovos + 1 pão..."
+                                      class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"></textarea>
+                        </div>
+
+                        <button type="submit"
+                                class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2.5 rounded-xl transition duration-200 text-sm shadow-md shadow-emerald-600/10"
+                                x-text="isEditing ? 'Atualizar Dieta do Paciente' : 'Salvar Dieta do Paciente'">
+                        </button>
+
+                        <button type="button" x-show="isEditing" @click="cancelEdit"
+                                class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium py-2 rounded-xl transition duration-200 text-sm mt-2">
+                            Cancelar Edição
+                        </button>
+                    </form>
+
+                    <div x-show="feedbackMessage" x-text="feedbackMessage"
+                         :class="feedbackError ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
+                         class="mt-4 p-3 rounded-xl border text-xs text-center font-medium"></div>
+                </div>
+
+                <!-- Coluna Direita: Dashboard e Tabela -->
+                <div class="lg:col-span-2 space-y-6"
+                     :class="mobileTab === 'list' ? 'block' : 'hidden lg:block'">
+
+                    <!-- ✨ Central de Atenção (Radar Clínico) -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex flex-col justify-center">
+                            <span class="text-[10px] sm:text-xs font-semibold uppercase text-gray-400">Total Pacientes</span>
+                            <p class="text-xl font-black text-gray-900 mt-1">
+                                <span x-text="patients.length">0</span><span class="text-xs font-medium text-gray-400" x-text="'/ ' + maxPatients"></span>
+                            </p>
+                        </div>
+                        <div class="bg-emerald-50 p-4 rounded-2xl shadow-sm border border-emerald-100 flex flex-col justify-center">
+                            <span class="text-[10px] sm:text-xs font-semibold uppercase text-emerald-700">🟢 Em Dia</span>
+                            <p class="text-xl font-black text-emerald-900 mt-1" x-text="patients.filter(p => p.clinicalStatus === 'Em Dia').length"></p>
+                        </div>
+                        <div class="bg-amber-50 p-4 rounded-2xl shadow-sm border border-amber-100 flex flex-col justify-center">
+                            <span class="text-[10px] sm:text-xs font-semibold uppercase text-amber-700">🟡 Atenção</span>
+                            <p class="text-xl font-black text-amber-900 mt-1" x-text="patients.filter(p => p.clinicalStatus === 'Atenção').length"></p>
+                        </div>
+                        <div class="bg-red-50 p-4 rounded-2xl shadow-sm border border-red-100 flex flex-col justify-center">
+                            <span class="text-[10px] sm:text-xs font-semibold uppercase text-red-700">🔴 Inativos</span>
+                            <p class="text-xl font-black text-red-900 mt-1" x-text="patients.filter(p => p.clinicalStatus === 'Inativo').length"></p>
+                        </div>
+                    </div>
+
+                    <!-- Lista de Pacientes -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                        <div class="p-4 sm:p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div>
+                                <h2 class="text-lg font-bold text-gray-900">Seus Pacientes</h2>
+                                <p class="text-xs text-gray-500">Acompanhe a dieta, restrições e guardrails da IA.</p>
+                            </div>
+                            <div class="flex space-x-2">
+                                <input type="text" x-model="searchQuery" placeholder="Buscar telefone..."
+                                       class="px-3 py-2 rounded-lg border border-gray-200 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none w-full sm:w-48">
+                                <button @click="loadPatients" class="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-2 rounded-lg font-medium transition flex-shrink-0">
+                                    🔄
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- CARDS MOBILE -->
+                        <div class="block lg:hidden divide-y divide-gray-100 p-2">
+                            <template x-for="patient in filteredPatients" :key="patient.userId">
+                                <div class="p-4 bg-white hover:bg-gray-50 transition">
+                                    <div class="flex justify-between items-start mb-2">
+                                        <div>
+                                            <h3 class="font-bold text-gray-800 text-sm" x-text="patient.userId"></h3>
+                                            <!-- STATUS FAROL MOBILE -->
+                                            <div class="mt-1 mb-2">
+                                                <span x-show="patient.clinicalStatus === 'Em Dia'" class="bg-emerald-100 text-emerald-800 text-[9px] font-bold px-2 py-0.5 rounded-full">🟢 Em Dia</span>
+                                                <span x-show="patient.clinicalStatus === 'Atenção'" class="bg-amber-100 text-amber-800 text-[9px] font-bold px-2 py-0.5 rounded-full">🟡 Atenção</span>
+                                                <span x-show="patient.clinicalStatus === 'Inativo'" class="bg-red-100 text-red-800 text-[9px] font-bold px-2 py-0.5 rounded-full">🔴 Inativo</span>
+                                                <span x-show="patient.isGlp1" class="bg-violet-100 text-violet-800 text-[9px] font-bold px-2 py-0.5 rounded-full">GLP-1</span>
+                                                <span x-show="patient.hasUnseenGlp1Alert" title="Alerta GLP-1 não visto" class="inline-block w-2 h-2 rounded-full bg-red-500 align-middle"></span>
+                                            </div>
+                                            <p class="text-[10px] text-red-600 font-medium" x-text="patient.clinicalProtocol ? '🛡️ ' + patient.clinicalProtocol : 'Sem guardrails'"></p>
+                                        </div>
+                                        <a :href="'https://wa.me/' + patient.userId" target="_blank"
+                                           class="bg-green-100 hover:bg-green-200 text-green-700 p-1.5 rounded-full flex items-center justify-center transition">
+                                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.89-4.443 9.893-9.892.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.738-.974zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.347-.272.297-1.04 1.016-1.04 2.479 0 1.463 1.065 2.876 1.213 3.074.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z" /></svg>
+                                        </a>
+                                    </div>
+                                    <div class="flex space-x-2 mb-3 mt-1 flex-wrap gap-y-1">
+                                        <span class="bg-gray-100 text-gray-700 px-2 py-1 rounded text-[10px] font-bold" x-text="'🎯 ' + patient.targetCalories + ' kcal'"></span>
+                                        <span class="bg-blue-50 text-blue-700 px-2 py-1 rounded text-[10px] font-bold" x-text="'💧 ' + (patient.targetWaterMl || 2500) + ' ml'"></span>
+                                        <span class="bg-gray-100 text-gray-600 px-2 py-1 rounded text-[10px]" x-text="'P:' + patient.targetProteinG + ' C:' + patient.targetCarbsG + ' G:' + patient.targetFatG"></span>
+                                    </div>
+                                    <div class="grid grid-cols-3 gap-1.5 mt-2">
+                                        <button @click="viewLogs(patient.userId)" class="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 py-1.5 rounded-lg text-[11px] font-bold transition">📊 Consumo</button>
+                                        <button @click="editPatient(patient)" class="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 py-1.5 rounded-lg text-[11px] font-bold transition">✏️ Editar</button>
+                                        <button @click="downloadReport(patient.userId)" class="w-full bg-purple-50 hover:bg-purple-100 text-purple-700 py-1.5 rounded-lg text-[11px] font-bold transition">📄 PDF</button>
+                                    </div>
+                                </div>
+                            </template>
+                            <template x-if="filteredPatients.length === 0">
+                                <div class="text-center py-8 text-xs text-gray-400">Nenhum paciente encontrado.</div>
+                            </template>
+                        </div>
+
+                        <!-- TABELA DESKTOP -->
+                        <div class="hidden lg:block overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-50/50 text-[11px] uppercase font-bold text-gray-400 tracking-wider border-b border-gray-100">
+                                        <th class="py-3 px-6">Paciente</th>
+                                        <th class="py-3 px-6">Guardrails / Protocolo da IA</th>
+                                        <th class="py-3 px-6">Meta Diária</th>
+                                        <th class="py-3 px-6 text-right">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100 text-sm">
+                                    <template x-for="patient in filteredPatients" :key="patient.userId">
+                                        <tr class="hover:bg-gray-50/50 transition">
+                                            <td class="py-4 px-6">
+                                                <div class="flex items-center space-x-2">
+                                                    <span class="font-semibold text-gray-800" x-text="patient.userId"></span>
+
+                                                    <!-- FAROL DE STATUS DESKTOP -->
+                                                    <span x-show="patient.clinicalStatus === 'Em Dia'" class="bg-emerald-100 text-emerald-800 text-[9px] font-bold px-2 py-0.5 rounded-full">🟢 Em Dia</span>
+                                                    <span x-show="patient.clinicalStatus === 'Atenção'" class="bg-amber-100 text-amber-800 text-[9px] font-bold px-2 py-0.5 rounded-full">🟡 Atenção</span>
+                                                    <span x-show="patient.clinicalStatus === 'Inativo'" class="bg-red-100 text-red-800 text-[9px] font-bold px-2 py-0.5 rounded-full">🔴 Inativo</span>
+                                                    <span x-show="patient.isGlp1" class="bg-violet-100 text-violet-800 text-[9px] font-bold px-2 py-0.5 rounded-full">GLP-1</span>
+                                                    <span x-show="patient.hasUnseenGlp1Alert" title="Alerta GLP-1 não visto" class="inline-block w-2 h-2 rounded-full bg-red-500"></span>
+
+                                                    <a :href="'https://wa.me/' + patient.userId" target="_blank" title="Chamar no WhatsApp"
+                                                       class="text-green-500 hover:text-green-600 transition">
+                                                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.89-4.443 9.893-9.892.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.738-.974zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.347-.272.297-1.04 1.016-1.04 2.479 0 1.463 1.065 2.876 1.213 3.074.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z" /></svg>
+                                                    </a>
+                                                </div>
+                                            </td>
+                                            <td class="py-4 px-6 text-xs text-gray-700 max-w-xs">
+                                                <span class="font-medium text-red-700 bg-red-50 px-2 py-1 rounded border border-red-100 block truncate" x-text="patient.clinicalProtocol || 'Nenhum guardrail definido'"></span>
+                                            </td>
+                                            <td class="py-4 px-6">
+                                                <div class="flex flex-col">
+                                                    <div class="flex space-x-1.5 items-center">
+                                                        <span class="bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full text-xs font-bold w-fit" x-text="patient.targetCalories + ' kcal'"></span>
+                                                        <span class="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full text-xs font-bold w-fit" x-text="'💧 ' + (patient.targetWaterMl || 2500) + ' ml'"></span>
+                                                    </div>
+                                                    <span class="text-[10px] text-gray-500 mt-1" x-text="'P: ' + patient.targetProteinG + 'g | C: ' + patient.targetCarbsG + 'g | G: ' + patient.targetFatG + 'g'"></span>
+                                                </div>
+                                            </td>
+                                            <td class="py-4 px-6 text-right space-x-1">
+                                                <button @click="viewLogs(patient.userId)" class="text-blue-600 hover:text-blue-800 font-medium text-xs bg-blue-50 hover:bg-blue-100 px-2.5 py-1.5 rounded-lg transition">
+                                                    Consumo
+                                                </button>
+                                                <button @click="editPatient(patient)" class="text-emerald-600 hover:text-emerald-800 font-medium text-xs bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1.5 rounded-lg transition">
+                                                    Editar
+                                                </button>
+                                                <button @click="downloadReport(patient.userId)" class="text-purple-600 hover:text-purple-800 font-medium text-xs bg-purple-50 hover:bg-purple-100 px-2.5 py-1.5 rounded-lg transition">
+                                                    📄 PDF
+                                                </button>
+                                                <button @click="deletePatient(patient.userId)" class="text-red-600 hover:text-red-800 font-medium text-xs bg-red-50 hover:bg-red-100 px-2.5 py-1.5 rounded-lg transition">
+                                                    Excluir
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                    <template x-if="filteredPatients.length === 0">
+                                        <tr>
+                                            <td colspan="4" class="py-8 text-center text-xs text-gray-400">
+                                                Nenhum paciente encontrado.
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- MODAL DE HISTÓRICO -->
+    <div x-show="showModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4" style="display: none;">
+        <div class="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl border border-gray-100 max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between pb-4 border-b border-gray-100">
+                <div>
+                    <h3 class="text-lg font-bold text-gray-900">Dashboard de Consumo</h3>
+                    <p class="text-xs text-gray-500" x-text="'WhatsApp: ' + selectedPatientPhone"></p>
+                </div>
+                <button @click="showModal = false" class="text-gray-400 hover:text-gray-600 font-bold text-lg bg-gray-100 w-8 h-8 rounded-full flex items-center justify-center">✕</button>
+            </div>
+
+            <div class="py-4 grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 border-b border-gray-100 mt-2">
+                <div class="col-span-2 sm:col-span-1">
+                    <label class="block text-[11px] font-semibold uppercase text-gray-500 mb-1">Período de Análise</label>
+                    <select x-model="selectedPeriod" @change="fetchLogs()" class="w-full bg-gray-50 px-3 py-2 rounded-lg border border-gray-200 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <option value="7">Últimos 7 dias</option>
+                        <option value="30">Últimos 30 dias</option>
+                        <option value="90">Últimos 3 meses</option>
+                    </select>
+                </div>
+                <div class="bg-gray-50 p-3 rounded-lg border border-gray-100 shadow-sm flex flex-col justify-center">
+                    <span class="text-[10px] font-bold uppercase text-gray-400">Meta Diária</span>
+                    <p class="text-sm font-extrabold text-gray-800 mt-0.5" x-text="targetCalories + ' kcal'"></p>
+                </div>
+                <div class="bg-emerald-50 p-3 rounded-lg border border-emerald-100 shadow-sm flex flex-col justify-center">
+                    <span class="text-[10px] font-bold uppercase text-emerald-600">Refeições Reg.</span>
+                    <p class="text-sm font-extrabold text-emerald-700 mt-0.5" x-text="selectedPatientLogs.length"></p>
+                </div>
+            </div>
+
+            <!-- 📊 GRÁFICO DE ADERÊNCIA -->
+            <div class="bg-white p-4 rounded-xl border border-gray-100 shadow-sm my-4">
+                <canvas id="caloriesChart" height="100"></canvas>
+            </div>
+
+            <div class="py-4 overflow-y-auto flex-1 space-y-4 pr-2">
+                <!-- 💉 MODO GLP-1 (só aparece para pacientes com o modo configurado) -->
+                <template x-if="glp1">
+                    <div class="bg-violet-50/50 border border-violet-100 rounded-xl p-4 space-y-4">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <h4 class="text-sm font-bold text-violet-900">💉 Modo GLP-1</h4>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                                  :class="glp1.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-200 text-gray-600'"
+                                  x-text="glp1.enabled ? 'Ativo' : 'Desativado pelo paciente'"></span>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <div class="bg-white p-2.5 rounded-lg border border-gray-100">
+                                <span class="text-[10px] font-bold uppercase text-gray-400">Medicamento</span>
+                                <p class="text-xs font-bold text-gray-800 mt-0.5" x-text="glp1.medication || '—'"></p>
+                            </div>
+                            <div class="bg-white p-2.5 rounded-lg border border-gray-100">
+                                <span class="text-[10px] font-bold uppercase text-gray-400">Dose informada</span>
+                                <p class="text-xs font-bold text-gray-800 mt-0.5" x-text="glp1.dose || '—'"></p>
+                            </div>
+                            <div class="bg-white p-2.5 rounded-lg border border-gray-100">
+                                <span class="text-[10px] font-bold uppercase text-gray-400">Dia da aplicação</span>
+                                <p class="text-xs font-bold text-gray-800 mt-0.5 capitalize" x-text="glp1.injectionDay || '—'"></p>
+                            </div>
+                            <div class="bg-white p-2.5 rounded-lg border border-gray-100">
+                                <span class="text-[10px] font-bold uppercase text-gray-400">Metas</span>
+                                <p class="text-[11px] font-bold text-gray-800 mt-0.5"
+                                   x-text="'🥩 ' + glp1.proteinTargetG + ' g · 🔥 mín. ' + glp1.calorieFloorKcal + ' kcal · 💧 ' + formatLitros(glp1.waterTargetMl) + ' L'"></p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <div class="bg-white p-2.5 rounded-lg border border-violet-100">
+                                <span class="text-[10px] font-bold uppercase text-violet-600">Proteína média</span>
+                                <p class="text-sm font-extrabold text-violet-900 mt-0.5" x-text="glp1.proteinAvgG + ' g / ' + glp1.proteinTargetG + ' g'"></p>
+                                <p class="text-[10px] text-gray-500" x-text="'em ' + glp1.daysWithMeals + ' dia(s) com registro'"></p>
+                            </div>
+                            <div class="bg-white p-2.5 rounded-lg border border-violet-100">
+                                <span class="text-[10px] font-bold uppercase text-violet-600">Dias com proteína ≥ 80%</span>
+                                <p class="text-sm font-extrabold text-violet-900 mt-0.5" x-text="glp1.proteinAtLeast80PctPercent + '%'"></p>
+                                <p class="text-[10px] text-gray-500" x-text="glp1.daysProteinAtLeast80Pct + ' de ' + glp1.daysWithMeals + ' dia(s)'"></p>
+                            </div>
+                            <div class="bg-white p-2.5 rounded-lg border border-blue-100 col-span-2 sm:col-span-1">
+                                <span class="text-[10px] font-bold uppercase text-blue-600">Água média</span>
+                                <p class="text-sm font-extrabold text-blue-800 mt-0.5" x-text="formatLitros(glp1.waterAvgMl) + ' L / ' + formatLitros(glp1.waterTargetMl) + ' L'"></p>
+                                <p class="text-[10px] text-gray-500" x-text="'em ' + glp1.daysWithWater + ' dia(s) com registro'"></p>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-3 rounded-lg border border-gray-100">
+                            <canvas id="glp1ProteinChart" height="100"></canvas>
+                        </div>
+
+                        <div class="grid sm:grid-cols-2 gap-3">
+                            <div class="bg-white p-3 rounded-lg border border-gray-100">
+                                <h5 class="text-[11px] font-bold uppercase text-gray-500 mb-2">⚖️ Peso</h5>
+                                <template x-if="glp1.weights.length === 0">
+                                    <p class="text-xs text-gray-400">Nenhum peso registrado no período.</p>
+                                </template>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <template x-for="w in glp1.weights" :key="w.date">
+                                        <span class="bg-gray-100 text-gray-700 text-[11px] px-2 py-1 rounded" x-text="formatDdMm(w.date) + ': ' + w.weightKg + ' kg'"></span>
+                                    </template>
+                                </div>
+                            </div>
+                            <div class="bg-white p-3 rounded-lg border border-gray-100">
+                                <h5 class="text-[11px] font-bold uppercase text-gray-500 mb-2">🤢 Sintomas por dia</h5>
+                                <template x-if="glp1Symptoms.length === 0">
+                                    <p class="text-xs text-gray-400">Nenhum sintoma relatado no período.</p>
+                                </template>
+                                <div class="space-y-1">
+                                    <template x-for="d in glp1Symptoms" :key="d.date">
+                                        <p class="text-[11px] text-gray-700">
+                                            <span class="font-bold" x-text="formatDdMm(d.date)"></span>
+                                            <span x-text="d.symptoms.join(', ')"></span>
+                                            <span x-show="d.hasRedFlag" class="text-red-600 font-bold">🚨</span>
+                                        </p>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-3 rounded-lg border border-gray-100">
+                            <h5 class="text-[11px] font-bold uppercase text-gray-500 mb-2">🔔 Alertas</h5>
+                            <template x-if="glp1.alerts.length === 0">
+                                <p class="text-xs text-gray-400">Nenhum alerta no período.</p>
+                            </template>
+                            <div class="divide-y divide-gray-50">
+                                <template x-for="a in glp1.alerts" :key="a.id">
+                                    <div class="py-2 flex items-start justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-bold" :class="a.type === 'SinalAlerta' ? 'text-red-700' : 'text-amber-700'"
+                                               x-text="(a.type === 'SinalAlerta' ? '🚨 Sinal de alerta' : '🍽️ Ingestão baixa') + ' · ' + new Date(a.createdAt).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})"></p>
+                                            <p class="text-[11px] text-gray-600 break-words" x-text="a.details || ''"></p>
+                                        </div>
+                                        <template x-if="!a.seenAt">
+                                            <button @click="markGlp1AlertSeen(a.id)" class="shrink-0 text-[11px] font-bold bg-violet-100 hover:bg-violet-200 text-violet-800 px-2.5 py-1 rounded-lg transition">
+                                                Marcar como visto
+                                            </button>
+                                        </template>
+                                        <template x-if="a.seenAt">
+                                            <span class="shrink-0 text-[10px] text-gray-400">✓ visto</span>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+
+                <template x-for="(group, dateStr) in groupedLogs" :key="dateStr">
+                    <div class="border border-gray-100 rounded-xl overflow-hidden shadow-sm">
+                        <div class="bg-gray-50 px-4 py-3 border-b border-gray-100">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-bold text-gray-700" x-text="formatDateTitle(dateStr)"></span>
+                                <span class="text-xs font-extrabold px-2 py-0.5 rounded-md"
+                                      :class="calculateDayTotal(group) > targetCalories ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'"
+                                      x-text="calculateDayTotal(group) + ' kcal'"></span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
+                                <div class="h-1.5 rounded-full transition-all duration-500"
+                                     :class="calculateDayTotal(group) > targetCalories ? 'bg-red-500' : 'bg-emerald-500'"
+                                     :style="'width: ' + Math.min(100, (calculateDayTotal(group) / targetCalories) * 100) + '%'"></div>
+                            </div>
+                        </div>
+
+                        <div class="divide-y divide-gray-50 bg-white">
+                            <template x-for="log in group" :key="log.id">
+                                <div class="p-3 px-4 flex justify-between hover:bg-gray-50/50 transition items-start">
+                                    <div>
+                                        <div class="flex items-center space-x-2 mb-1">
+                                            <span class="bg-gray-100 text-gray-700 text-[9px] uppercase font-bold px-1.5 py-0.5 rounded" x-text="log.mealType"></span>
+                                            <p class="text-[10px] text-gray-400" x-text="new Date(log.loggedAt).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'})"></p>
+                                        </div>
+                                        <h4 class="text-xs font-bold text-gray-800 line-clamp-2" x-text="log.dishName"></h4>
+                                    </div>
+                                    <div class="text-right pl-2 shrink-0">
+                                        <span class="text-xs font-extrabold text-gray-800" x-text="log.calories + ' kcal'"></span>
+                                        <p class="text-[9px] text-gray-400 mt-0.5" x-text="'P:' + log.proteinG + ' C:' + log.carbsG + ' G:' + log.fatG"></p>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+
+                <template x-if="Object.keys(groupedLogs).length === 0">
+                    <div class="text-center py-12">
+                        <p class="text-xs text-gray-400">Nenhuma refeição registrada no período selecionado.</p>
+                    </div>
+                </template>
+            </div>
+
+            <div class="pt-4 border-t border-gray-100 text-right">
+                <button @click="showModal = false" class="bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold px-6 py-2.5 rounded-xl transition w-full sm:w-auto">
+                    Fechar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script de Integração -->
+    <script>
+                function nutriApp() {
+                    return {
+                        isLoggedIn: false,
+                        isEditing: false,
+                        apiKey: '',
+                        apiKeyInput: '',
+                        nutriName: 'Painel Clínico',
+                        maxPatients: 30,
+                        loginError: false,
+                        loginErrorMessage: '',
+                        feedbackMessage: '',
+                        feedbackError: false,
+                        isExtracting: false,
+                        isGeneratingPlan: false,
+                        aiRawText: '',
+                        selectedFileBase64: null,
+                        selectedFileName: '',
+                        patients: [],
+                        chartInstance: null,
+
+                        mobileTab: 'list',
+                        searchQuery: '',
+
+                        showModal: false,
+                        selectedPatientPhone: '',
+                        selectedPatientLogs: [],
+                        targetCalories: 2000,
+                        selectedPeriod: '7',
+                        glp1: null,
+                        glp1ChartInstance: null,
+
+                        form: {
+                            patientPhone: '',
+                            nutritionistId: 'nutri_web_portal',
+                            calories: 2000,
+                            protein: 150,
+                            carbs: 200,
+                            fat: 60,
+                            waterMl: 2500, // ✨ Adicionado valor padrão de água
+                            mainGoal: 'Emagrecimento',
+                            clinicalProtocol: '',
+                            dietaryRestrictions: '',
+                            favoriteFoods: '',
+                            prescribedMealPlan: ''
+                        },
+
+                        get filteredPatients() {
+                            if (this.searchQuery.trim() === '') return this.patients;
+                            const query = this.searchQuery.toLowerCase();
+                            return this.patients.filter(p => p.userId.toLowerCase().includes(query));
+                        },
+
+                        get groupedLogs() {
+                            const groups = {};
+                            this.selectedPatientLogs.forEach(log => {
+                                const dateKey = log.loggedAt.split('T')[0];
+                                if (!groups[dateKey]) {
+                                    groups[dateKey] = [];
+                                }
+                                groups[dateKey].push(log);
+                            });
+                            return Object.keys(groups)
+                                .sort((a, b) => new Date(b) - new Date(a))
+                                .reduce((acc, key) => {
+                                    acc[key] = groups[key];
+                                    return acc;
+                                }, {});
+                        },
+
+                        async init() {
+                            const savedKey = localStorage.getItem('nutri_api_key');
+                            if (savedKey) {
+                                this.apiKey = savedKey;
+                                await this.verifyAndLogin(savedKey, false);
+                            }
+                        },
+
+                        async login() {
+                            if (!this.apiKeyInput.trim()) return;
+                            await this.verifyAndLogin(this.apiKeyInput.trim(), true);
+                        },
+
+                        async verifyAndLogin(key, showErrors) {
+                            try {
+                                const response = await fetch('/api/nutritionist/verify-key', {
+                                    method: 'GET',
+                                    headers: { 'X-Nutri-Key': key }
+                                });
+                                const result = await response.json();
+
+                                if (response.ok && result.success) {
+                                    this.apiKey = key;
+                                    this.nutriName = result.name || 'Nutricionista';
+                                    this.maxPatients = result.maxPatients || 30;
+
+                                    localStorage.setItem('nutri_api_key', this.apiKey);
+                                    localStorage.setItem('nutri_id', result.nutritionistId || '');
+                                    this.form.nutritionistId = result.nutritionistId || 'nutri_web_portal';
+
+                                    this.isLoggedIn = true;
+                                    this.apiKeyInput = '';
+                                    this.loginError = false;
+                                    this.loadPatients();
+                                } else {
+                                    if (showErrors) {
+                                        this.loginError = true;
+                                        this.loginErrorMessage = 'Chave de acesso inválida ou inativa.';
+                                    } else {
+                                        this.logout();
+                                    }
+                                }
+                            } catch (err) {
+                                if (showErrors) {
+                                    this.loginError = true;
+                                    this.loginErrorMessage = 'Erro de conexão com o servidor.';
+                                }
+                            }
+                        },
+
+                        logout() {
+                            localStorage.removeItem('nutri_api_key');
+                            localStorage.removeItem('nutri_id');
+                            this.isLoggedIn = false;
+                            this.apiKey = '';
+                            this.patients = [];
+                        },
+
+                        async loadPatients() {
+                            try {
+                                const response = await fetch('/api/nutritionist/patients', {
+                                    method: 'GET',
+                                    headers: { 'X-Nutri-Key': this.apiKey }
+                                });
+                                const result = await response.json();
+
+                                if (response.ok && result.success) {
+                                    this.patients = (result.data || []).map(p => ({
+                                        userId: p.userId || p.UserId,
+                                        targetCalories: p.targetCalories || p.TargetCalories,
+                                        targetProteinG: p.targetProteinG || p.TargetProteinG,
+                                        targetCarbsG: p.targetCarbsG || p.TargetCarbsG,
+                                        targetFatG: p.targetFatG || p.TargetFatG,
+                                        targetWaterMl: p.targetWaterMl || p.TargetWaterMl || 2500, // ✨ Mapeamento de água
+                                        mainGoal: p.mainGoal || p.MainGoal,
+                                        clinicalProtocol: p.clinicalProtocol || p.ClinicalProtocol || '',
+                                        dietaryRestrictions: p.dietaryRestrictions || p.DietaryRestrictions,
+                                        favoriteFoods: p.favoriteFoods || p.FavoriteFoods,
+                                        prescribedMealPlan: p.prescribedMealPlan || p.PrescribedMealPlan,
+                                        clinicalStatus: p.clinicalStatus || p.ClinicalStatus || 'Em Dia',
+                                        isGlp1: !!(p.isGlp1 || p.IsGlp1),
+                                        hasUnseenGlp1Alert: !!(p.hasUnseenGlp1Alert || p.HasUnseenGlp1Alert)
+                                    }));
+                                }
+                            } catch (err) {
+                                console.error('Erro ao carregar pacientes', err);
+                            }
+                        },
+
+                        handleFileSelect(event) {
+                            const file = event.target.files[0];
+                            if (!file) return;
+
+                            this.selectedFileName = file.name;
+                            const reader = new FileReader();
+                            reader.onload = (e) => {
+                                this.selectedFileBase64 = e.target.result.split(',')[1];
+                            };
+                            reader.readAsDataURL(file);
+                        },
+
+                        async extractWithAI() {
+                            if (!this.aiRawText.trim() && !this.selectedFileBase64) {
+                                alert('Por favor, digite um texto ou selecione uma imagem/PDF para a IA analisar.');
+                                return;
+                            }
+
+                            this.isExtracting = true;
+                            this.feedbackMessage = '🤖 O Gemini está analisando o documento/texto...';
+                            this.feedbackError = false;
+
+                            try {
+                                const response = await fetch('/api/nutritionist/extract', {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'X-Nutri-Key': this.apiKey
+                                    },
+                                    body: JSON.stringify({
+                                        textInput: this.aiRawText || 'Analise o documento anexado.',
+                                        base64Image: this.selectedFileBase64
+                                    })
+                                });
+
+                                const result = await response.json();
+
+                                if (response.ok && result.success && result.data) {
+                                    const data = result.data;
+                                    this.form.calories = data.targetCalories || this.form.calories;
+                                    this.form.protein = data.targetProteinG || this.form.protein;
+                                    this.form.carbs = data.targetCarbsG || this.form.carbs;
+                                    this.form.fat = data.targetFatG || this.form.fat;
+                                    this.form.waterMl = data.targetWaterMl || data.TargetWaterMl || this.form.waterMl; // ✨ Extração IA de água
+                                    this.form.dietaryRestrictions = data.dietaryRestrictions || '';
+                                    this.form.favoriteFoods = data.favoriteFoods || '';
+                                    this.form.prescribedMealPlan = data.prescribedMealPlan || '';
+
+                                    this.feedbackMessage = '✨ Dieta extraída com sucesso pelo Gemini! Revise os campos e salve.';
+                                    this.feedbackError = false;
+                                } else {
+                                    this.feedbackMessage = '❌ Erro ao extrair dados com IA.';
+                                    this.feedbackError = true;
+                                }
+                            } catch (err) {
+                                this.feedbackMessage = '❌ Erro de conexão ao tentar processar com IA.';
+                                this.feedbackError = true;
+                            } finally {
+                                this.isExtracting = false;
+                            }
+                        },
+
+                        async generateMealPlanWithAI() {
+                            if (!this.form.calories) {
+                                alert('Por favor, defina a meta de calorias antes de gerar o cardápio.');
+                                return;
+                            }
+
+                            this.isGeneratingPlan = true;
+                            this.feedbackMessage = '🤖 O Gemini está criando um cardápio personalizado com base nas metas e guardrails...';
+                            this.feedbackError = false;
+
+                            try {
+                                const response = await fetch('/api/nutritionist/generate-meal-plan', {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'X-Nutri-Key': this.apiKey
+                                    },
+                                    body: JSON.stringify({
+                                        mainGoal: this.form.mainGoal,
+                                        targetCalories: Number(this.form.calories),
+                                        targetProteinG: parseFloat(this.form.protein) || 0,
+                                        targetCarbsG: parseFloat(this.form.carbs) || 0,
+                                        targetFatG: parseFloat(this.form.fat) || 0,
+                                        targetWaterMl: parseInt(this.form.waterMl) || 2500, // ✨ Envio opcional para a geração de plano
+                                        clinicalProtocol: this.form.clinicalProtocol,
+                                        dietaryRestrictions: this.form.dietaryRestrictions,
+                                        favoriteFoods: this.form.favoriteFoods
+                                    })
+                                });
+
+                                const result = await response.json();
+
+                                if (response.ok && result.success && result.generatedPlan) {
+                                    this.form.prescribedMealPlan = result.generatedPlan;
+                                    this.feedbackMessage = '✨ Cardápio sugerido gerado com sucesso! Revise e ajuste conforme necessário.';
+                                    this.feedbackError = false;
+                                } else {
+                                    this.feedbackMessage = '❌ ' + (result.message || 'Erro ao gerar cardápio com IA.');
+                                    this.feedbackError = true;
+                                }
+                            } catch (err) {
+                                this.feedbackMessage = '❌ Erro de conexão ao tentar gerar cardápio com IA.';
+                                this.feedbackError = true;
+                            } finally {
+                                this.isGeneratingPlan = false;
+                            }
+                        },
+
+                        async viewLogs(phone) {
+                            this.selectedPatientPhone = phone;
+                            this.glp1 = null;
+                            this.showModal = true;
+                            await this.fetchLogs();
+                        },
+
+                        get glp1Symptoms() {
+                            if (!this.glp1) return [];
+                            return this.glp1.daily.filter(d => d.symptoms.length > 0).slice().reverse();
+                        },
+
+                        formatDdMm(dateStr) {
+                            const parts = (dateStr || '').split('-');
+                            return parts.length === 3 ? `${parts[2]}/${parts[1]}` : dateStr;
+                        },
+
+                        formatLitros(ml) {
+                            return ((ml || 0) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+                        },
+
+                        // Modo GLP-1: só traz dados para pacientes com o modo configurado (senão data = null e o bloco some)
+                        async fetchGlp1() {
+                            if (!this.selectedPatientPhone) return;
+                            try {
+                                const response = await fetch(`/api/nutritionist/glp1/${this.selectedPatientPhone}?days=${this.selectedPeriod}`, {
+                                    method: 'GET',
+                                    headers: { 'X-Nutri-Key': this.apiKey }
+                                });
+                                const result = await response.json();
+                                this.glp1 = response.ok && result.success ? result.data : null;
+                                this.$nextTick(() => this.renderGlp1Chart());
+                            } catch (err) {
+                                this.glp1 = null;
+                                console.error('Erro ao buscar dados GLP-1 do paciente', err);
+                            }
+                        },
+
+                        async markGlp1AlertSeen(alertId) {
+                            try {
+                                const response = await fetch(`/api/nutritionist/glp1/${this.selectedPatientPhone}/alerts/${alertId}/seen`, {
+                                    method: 'POST',
+                                    headers: { 'X-Nutri-Key': this.apiKey }
+                                });
+                                if (response.ok) {
+                                    const alerta = this.glp1?.alerts.find(a => a.id === alertId);
+                                    if (alerta) alerta.seenAt = new Date().toISOString();
+                                    this.loadPatients(); // atualiza o ponto vermelho da lista
+                                }
+                            } catch (err) {
+                                console.error('Erro ao marcar alerta como visto', err);
+                            }
+                        },
+
+                        renderGlp1Chart() {
+                            if (this.glp1ChartInstance) {
+                                this.glp1ChartInstance.destroy();
+                                this.glp1ChartInstance = null;
+                            }
+
+                            const ctx = document.getElementById('glp1ProteinChart');
+                            if (!ctx || !this.glp1) return;
+
+                            const daily = this.glp1.daily;
+                            this.glp1ChartInstance = new Chart(ctx, {
+                                type: 'line',
+                                data: {
+                                    labels: daily.map(d => this.formatDdMm(d.date)),
+                                    datasets: [
+                                        {
+                                            label: 'Proteína (g)',
+                                            // dia sem refeição registrada fica em branco, sem puxar a linha para zero
+                                            data: daily.map(d => d.meals > 0 ? d.proteinG : null),
+                                            borderColor: '#7c3aed',
+                                            backgroundColor: 'rgba(124, 58, 237, 0.1)',
+                                            borderWidth: 2,
+                                            fill: true,
+                                            tension: 0.3,
+                                            spanGaps: true
+                                        },
+                                        {
+                                            label: 'Meta de proteína',
+                                            data: daily.map(() => this.glp1.proteinTargetG),
+                                            borderColor: '#ef4444',
+                                            borderWidth: 1.5,
+                                            borderDash: [5, 5],
+                                            pointRadius: 0,
+                                            fill: false
+                                        }
+                                    ]
+                                },
+                                options: {
+                                    responsive: true,
+                                    plugins: {
+                                        legend: {
+                                            position: 'bottom',
+                                            labels: { boxWidth: 12, font: { size: 11 } }
+                                        }
+                                    },
+                                    scales: {
+                                        y: {
+                                            beginAtZero: true,
+                                            grid: { color: '#f3f4f6' }
+                                        },
+                                        x: {
+                                            grid: { display: false }
+                                        }
+                                    }
+                                }
+                            });
+                        },
+
+                        async fetchLogs() {
+                            if (!this.selectedPatientPhone) return;
+
+                            const days = parseInt(this.selectedPeriod);
+                            const startDate = new Date();
+                            startDate.setDate(startDate.getDate() - days);
+                            const startStr = startDate.toISOString().split('T')[0];
+
+                            try {
+                                const response = await fetch(`/api/nutritionist/patient-logs/${this.selectedPatientPhone}?startDate=${startStr}`, {
+                                    method: 'GET',
+                                    headers: { 'X-Nutri-Key': this.apiKey }
+                                });
+                                const result = await response.json();
+                                if (response.ok && result.success) {
+                                    this.selectedPatientLogs = result.data || [];
+                                    this.targetCalories = result.targetCalories || 2000;
+
+                                    this.$nextTick(() => {
+                                        this.renderAdherenceChart();
+                                    });
+                                }
+                            } catch (err) {
+                                console.error('Erro ao buscar logs do paciente', err);
+                            }
+
+                            // Mesmo período (7/30/90 dias) para o bloco do Modo GLP-1
+                            await this.fetchGlp1();
+                        },
+
+                        renderAdherenceChart() {
+                            const ctx = document.getElementById('caloriesChart');
+                            if (!ctx) return;
+
+                            const groups = this.groupedLogs;
+                            const labels = Object.keys(groups).sort((a, b) => new Date(a) - new Date(b));
+                            const dataValues = labels.map(dateStr => this.calculateDayTotal(groups[dateStr]));
+                            const targetLine = labels.map(() => this.targetCalories);
+
+                            if (this.chartInstance) {
+                                this.chartInstance.destroy();
+                            }
+
+                            this.chartInstance = new Chart(ctx, {
+                                type: 'line',
+                                data: {
+                                    labels: labels.map(d => {
+                                        const parts = d.split('-');
+                                        return parts.length === 3 ? `${parts[2]}/${parts[1]}` : d;
+                                    }),
+                                    datasets: [
+                                        {
+                                            label: 'Calorias Consumidas',
+                                            data: dataValues,
+                                            borderColor: '#059669',
+                                            backgroundColor: 'rgba(5, 150, 105, 0.1)',
+                                            borderWidth: 2,
+                                            fill: true,
+                                            tension: 0.3
+                                        },
+                                        {
+                                            label: 'Meta Diária',
+                                            data: targetLine,
+                                            borderColor: '#ef4444',
+                                            borderWidth: 1.5,
+                                            borderDash: [5, 5],
+                                            pointRadius: 0,
+                                            fill: false
+                                        }
+                                    ]
+                                },
+                                options: {
+                                    responsive: true,
+                                    plugins: {
+                                        legend: {
+                                            position: 'bottom',
+                                            labels: { boxWidth: 12, font: { size: 11 } }
+                                        }
+                                    },
+                                    scales: {
+                                        y: {
+                                            beginAtZero: true,
+                                            grid: { color: '#f3f4f6' }
+                                        },
+                                        x: {
+                                            grid: { display: false }
+                                        }
+                                    }
+                                }
+                            });
+                        },
+
+                        async downloadReport(phone) {
+                            try {
+                                const response = await fetch(`/api/nutritionist/patient-report/${phone}`, {
+                                    method: 'GET',
+                                    headers: { 'X-Nutri-Key': this.apiKey }
+                                });
+
+                                if (response.ok) {
+                                    const blob = await response.blob();
+                                    const url = window.URL.createObjectURL(blob);
+                                    const a = document.createElement('a');
+                                    a.href = url;
+                                    a.download = `Relatorio_Paciente_${phone}.html`;
+                                    document.body.appendChild(a);
+                                    a.click();
+                                    window.URL.revokeObjectURL(url);
+                                } else {
+                                    alert('❌ Erro ao gerar o relatório do paciente.');
+                                }
+                            } catch (err) {
+                                console.error('Erro ao descarregar relatório', err);
+                                alert('❌ Erro de conexão com o servidor.');
+                            }
+                        },
+
+                        calculateDayTotal(logs) {
+                            // Total consumido no dia: treinos (calorias negativas) não descontam da ingestão exibida
+                            return logs.reduce((sum, item) => item.mealType === 'Treino' ? sum : sum + (item.calories || 0), 0);
+                        },
+
+                        formatDateTitle(dateStr) {
+                            const parts = dateStr.split('-');
+                            if (parts.length !== 3) return dateStr;
+
+                            const dateObj = new Date(parts[0], parts[1] - 1, parts[2]);
+                            const today = new Date();
+                            today.setHours(0, 0, 0, 0);
+
+                            if (dateObj.getTime() === today.getTime()) {
+                                return 'Hoje';
+                            }
+                            return `${parts[2]}/${parts[1]}`;
+                        },
+
+                        async saveDiet() {
+                            if (!this.form.patientPhone.trim()) {
+                                this.feedbackMessage = '❌ O telefone do paciente é obrigatório.';
+                                this.feedbackError = true;
+                                return;
+                            }
+
+                            this.feedbackMessage = 'Salvando dieta e protocolo clínico...';
+                            this.feedbackError = false;
+
+                            try {
+                                const payload = {
+                                    PatientPhone: this.form.patientPhone,
+                                    NutritionistId: this.form.nutritionistId,
+                                    Calories: Number(this.form.calories) || 0,
+                                    Protein: parseFloat(this.form.protein) || 0,
+                                    Carbs: parseFloat(this.form.carbs) || 0,
+                                    Fat: parseFloat(this.form.fat) || 0,
+                                    TargetWaterMl: parseInt(this.form.waterMl) || 2500, // ✨ Envio da meta de água
+                                    MainGoal: this.form.mainGoal,
+                                    ClinicalProtocol: this.form.clinicalProtocol,
+                                    DietaryRestrictions: this.form.dietaryRestrictions,
+                                    FavoriteFoods: this.form.favoriteFoods,
+                                    PrescribedMealPlan: this.form.prescribedMealPlan
+                                };
+
+                                const response = await fetch('/api/nutritionist/confirm', {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'X-Nutri-Key': this.apiKey
+                                    },
+                                    body: JSON.stringify(payload)
+                                });
+
+                                const result = await response.json();
+
+                                if (response.ok) {
+                                    this.feedbackMessage = this.isEditing ? '✅ Dieta e guardrails atualizados com sucesso!' : '✅ Paciente cadastrado com sucesso!';
+                                    this.feedbackError = false;
+                                    this.loadPatients();
+
+                                    this.cancelEdit();
+                                    this.mobileTab = 'list';
+                                } else {
+                                    this.feedbackMessage = '❌ ' + (result.message || 'Falha ao salvar');
+                                    this.feedbackError = true;
+                                }
+                            } catch (err) {
+                                this.feedbackMessage = '❌ Erro de conexão com o servidor.';
+                                this.feedbackError = true;
+                            }
+                        },
+
+                        editPatient(p) {
+                            this.isEditing = true;
+                            this.form.patientPhone = p.userId;
+                            this.form.calories = p.targetCalories;
+                            this.form.protein = p.targetProteinG;
+                            this.form.carbs = p.targetCarbsG;
+                            this.form.fat = p.targetFatG;
+                            this.form.waterMl = p.targetWaterMl || 2500; // ✨ Preenchimento ao editar
+
+                            this.form.mainGoal = p.mainGoal || 'Emagrecimento';
+                            this.form.clinicalProtocol = p.clinicalProtocol || '';
+                            this.form.dietaryRestrictions = p.dietaryRestrictions || '';
+                            this.form.favoriteFoods = p.favoriteFoods || '';
+                            this.form.prescribedMealPlan = p.prescribedMealPlan || '';
+
+                            this.mobileTab = 'form';
+                            this.feedbackMessage = '';
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                        },
+
+                        cancelEdit() {
+                            this.isEditing = false;
+                            this.form.patientPhone = '';
+                            this.form.calories = 2000;
+                            this.form.protein = 150;
+                            this.form.carbs = 200;
+                            this.form.fat = 60;
+                            this.form.waterMl = 2500; // ✨ Reset para o padrão
+
+                            this.form.mainGoal = 'Emagrecimento';
+                            this.form.clinicalProtocol = '';
+                            this.form.dietaryRestrictions = '';
+                            this.form.favoriteFoods = '';
+                            this.form.prescribedMealPlan = '';
+                            this.aiRawText = '';
+                            this.selectedFileBase64 = null;
+                            this.selectedFileName = '';
+                            this.feedbackMessage = '';
+
+                            const fileInput = document.querySelector('input[type="file"]');
+                            if (fileInput) fileInput.value = '';
+                        },
+
+                        async deletePatient(phone) {
+                            if (!confirm(`Tem certeza que deseja excluir o paciente ${phone}?\n\nIsso removerá a dieta dele e bloqueará o acesso ao bot.`)) {
+                                return;
+                            }
+
+                            try {
+                                const response = await fetch(`/api/nutritionist/patient/${phone}`, {
+                                    method: 'DELETE',
+                                    headers: { 'X-Nutri-Key': this.apiKey }
+                                });
+                                const result = await response.json();
+
+                                if (response.ok && result.success) {
+                                    alert('✅ Paciente excluído com sucesso!');
+                                    this.loadPatients();
+                                } else {
+                                    alert('❌ Erro ao excluir: ' + (result.message || 'Falha na operação'));
+                                }
+                            } catch (err) {
+                                console.error('Erro ao excluir paciente', err);
+                                alert('❌ Erro de conexão com o servidor.');
+                            }
+                        }
+                    }
+                }
+    </script>
+</body>
+</html>
