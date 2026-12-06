@@ -137,6 +137,30 @@ public static class WhatsAppMealResponseFormatter
         return sb.ToString();
     }
 
+    // Feedback de fim de dia do Modo GLP-1 (cron send-end-of-day-feedback), sem IA e sem "faltaram X kcal"
+    public static string FormatarFimDoDiaGlp1(Glp1DayContext glp1)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("🌙 *Seu dia no Modo GLP-1*");
+        sb.AppendLine();
+        sb.AppendLine($"🥩 *Proteína:* {Gramas(glp1.ProteinTodayG)} de {glp1.ProteinTargetG} g {TextoFaltaProteina(glp1)}");
+        sb.AppendLine($"💧 *Água:* {Litros(glp1.WaterTodayMl)} de {Litros(glp1.WaterTargetMl)} L");
+        sb.AppendLine($"🍽️ *Refeições registradas:* {glp1.MealsToday}");
+        sb.AppendLine();
+
+        if (glp1.MealsToday == 0)
+            sb.AppendLine("Hoje não vi nenhuma refeição registrada. Amanhã, me conte o que você comer, mesmo que seja pouco. 💚");
+        else if (glp1.CaloriesTodayKcal < glp1.CalorieFloorKcal)
+            sb.AppendLine("Hoje você comeu pouco. Amanhã, tente refeições pequenas a cada 3 ou 4 horas, sempre com uma fonte de proteína. 💚");
+        else if (glp1.ProteinRemainingG > 0)
+            sb.AppendLine("Bom dia de registros! Amanhã, tente incluir uma fonte de proteína em cada refeição. 💪");
+        else
+            sb.AppendLine("Ótimo dia: você bateu a meta de proteína! 💪");
+
+        sb.Append("\nBoa noite! 🌙");
+        return sb.ToString();
+    }
+
     public static string GerarBarraProgresso(decimal atual, decimal meta, int tamanhoBarra = 10)
     {
         if (meta <= 0) meta = 1;

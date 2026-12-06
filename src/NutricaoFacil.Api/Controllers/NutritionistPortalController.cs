@@ -184,6 +184,12 @@ Retorne APENAS o texto do cardápio pronto para ser colado na prescrição.
 
         try
         {
+            // Carteira: antes, qualquer chave válida via o histórico de qualquer telefone
+            if (!await PodeVerPacienteAsync(nutri, phone))
+            {
+                return StatusCode(403, new { success = false, message = "Este paciente não está na sua carteira." });
+            }
+
             var logsCollection = _database.GetCollection<MealLog>("Nutrition_MealLogs");
 
             var builder = Builders<MealLog>.Filter;
@@ -338,6 +344,12 @@ Retorne APENAS o texto do cardápio pronto para ser colado na prescrição.
 
         try
         {
+            // Carteira: antes, qualquer chave válida conseguia excluir qualquer paciente
+            if (!await PodeVerPacienteAsync(nutri, phone))
+            {
+                return StatusCode(403, new { success = false, message = "Este paciente não está na sua carteira." });
+            }
+
             await _goalsCollection.DeleteManyAsync(x => x.UserId == phone);
 
             var logsCollection = _database.GetCollection<MealLog>("Nutrition_MealLogs");
@@ -587,6 +599,11 @@ Retorne APENAS o texto do cardápio pronto para ser colado na prescrição.
 
         try
         {
+            if (!await PodeVerPacienteAsync(nutri, phone))
+            {
+                return StatusCode(403, new { success = false, message = "Este paciente não está na sua carteira." });
+            }
+
             var patientsCollection = _database.GetCollection<MongoDB.Bson.BsonDocument>("Nutrition_Patients");
             var patientDoc = await patientsCollection.Find(Builders<MongoDB.Bson.BsonDocument>.Filter.Eq("_id", phone)).FirstOrDefaultAsync();
 

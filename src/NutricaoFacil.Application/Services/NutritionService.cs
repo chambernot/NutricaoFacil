@@ -162,20 +162,29 @@ namespace NutricaoFacil.Application.Services.Nutrition
                     ? (string)(paciente.GetType().GetProperty("ClinicalProtocol")?.GetValue(paciente) ?? "Nenhum protocolo restrito adicional")
                     : "Nenhum protocolo restrito adicional");
 
+            bool modoGlp1 = !string.IsNullOrWhiteSpace(request.Glp1Context);
+
+            // Modo GLP-1: as metas calóricas e de macros do cadastro antigo saem do contexto (a IA recebia as duas e
+            // usava o "Restam X kcal" para orientar). Fica só o consumo do dia; as metas vêm do bloco do Modo GLP-1.
+            string metasDoDia = modoGlp1
+                ? $"- Consumo registrado hoje: {consumedCal} kcal | Proteína {consumedProt:F0}g | Carboidratos {consumedCarb:F0}g | Gorduras {consumedFat:F0}g " +
+                  "(use somente as metas do MODO GLP-1 abaixo; não oriente por saldo calórico).\n"
+                : $"- Meta Calórica Diária: {targetCal} kcal (Já consumidas: {consumedCal} kcal | Restam: {remainingCal} kcal)\n" +
+                  $"- Metas de Macros: Proteína {targetProt}g (Consumido: {consumedProt:F0}g), " +
+                  $"Carboidratos {targetCarb}g (Consumido: {consumedCarb:F0}g), " +
+                  $"Gorduras {targetFat}g (Consumido: {consumedFat:F0}g).\n";
+
             string contextoPaciente = $"\n\n[PERFIL CLÍNICO E CONTEXTO DO PACIENTE HOJE]:\n" +
                                       $"- Objetivo Principal: {objetivo}\n" +
                                       $"- Restrições Médicas/Alergias: {restricoes}\n" +
                                       $"- Aversões Alimentares: {aversoes}\n" +
                                       $"- ⚠️ PROTOCOLO CLÍNICO / GUARDRAILS DO NUTRICIONISTA (REGRA ABSOLUTA): {protocoloClinico}\n" +
                                       $"  (Instrução rígida para a IA: Suas análises, recomendações e sugestões DEVEM respeitar estritamente este protocolo. NUNCA sugira alimentos proibidos pelo nutricionista, mesmo que faltem macronutrientes no dia).\n" +
-                                      $"- Meta Calórica Diária: {targetCal} kcal (Já consumidas: {consumedCal} kcal | Restam: {remainingCal} kcal)\n" +
-                                      $"- Metas de Macros: Proteína {targetProt}g (Consumido: {consumedProt:F0}g), " +
-                                      $"Carboidratos {targetCarb}g (Consumido: {consumedCarb:F0}g), " +
-                                      $"Gorduras {targetFat}g (Consumido: {consumedFat:F0}g).\n" +
+                                      metasDoDia +
                                       $"- Refeições já registradas hoje: {logs.Count(x => !x.IsTreino)} refeições.";
 
             // Modo GLP-1: medicamento, dia, metas, consumo e sintomas (o texto nunca traz a dose)
-            if (!string.IsNullOrWhiteSpace(request.Glp1Context))
+            if (modoGlp1)
             {
                 contextoPaciente += request.Glp1Context;
             }

@@ -69,6 +69,11 @@ public class NutritionServiceTests
         var pedido = _agente.UltimoPedido!;
         Assert.Contains("[PERFIL CLÍNICO E CONTEXTO DO PACIENTE HOJE]", pedido.TextInput);
         Assert.EndsWith(contextoGlp1, pedido.TextInput);
+
+        // Sem as metas antigas do cadastro: a IA usava o "Restam X kcal" para orientar quem está no GLP-1
+        Assert.DoesNotContain("Meta Calórica Diária", pedido.TextInput);
+        Assert.DoesNotContain("Restam", pedido.TextInput);
+        Assert.Contains("Consumo registrado hoje", pedido.TextInput);
         Assert.Equal(contextoGlp1, pedido.Glp1Context); // a IA também sabe que precisa das regras de segurança
     }
 
@@ -80,6 +85,8 @@ public class NutritionServiceTests
         var pedido = _agente.UltimoPedido!;
         Assert.DoesNotContain("GLP-1", pedido.TextInput);
         Assert.Null(pedido.Glp1Context);
+        Assert.Contains("Meta Calórica Diária: 2000 kcal", pedido.TextInput); // igual a antes
+        Assert.Contains("Restam", pedido.TextInput);
     }
 
     // ================================================================ sugestões

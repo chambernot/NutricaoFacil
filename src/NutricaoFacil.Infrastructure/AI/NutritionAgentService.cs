@@ -566,7 +566,9 @@ Você é um Nutricionista Clínico Especialista em Substituições Alimentares e
 O paciente deseja substituir o seguinte item da dieta: '{foodToSubstitute}'.
 
 CONTEXTO CLÍNICO E REGRAS:
-- Saldo calórico e macros restantes no dia: {remainingBalance.Calories} kcal | Proteína: {remainingBalance.ProteinG}g | Carbs: {remainingBalance.CarbsG}g | Gordura: {remainingBalance.FatG}g
+{(modoGlp1
+    ? "- Modo GLP-1: não use saldo calórico; priorize proteína e porções pequenas."
+    : $"- Saldo calórico e macros restantes no dia: {remainingBalance.Calories} kcal | Proteína: {remainingBalance.ProteinG}g | Carbs: {remainingBalance.CarbsG}g | Gordura: {remainingBalance.FatG}g")}
 - Protocolo Clínico / Guardrails (OBRIGATÓRIO RESPEITAR): {(string.IsNullOrWhiteSpace(clinicalProtocol) ? "Nenhum restritivo" : clinicalProtocol)}
 - Aversões / Alimentos que o paciente odeia (EVITAR): {(string.IsNullOrWhiteSpace(foodAversions) ? "Nenhuma" : foodAversions)}
 

@@ -1,4 +1,6 @@
-﻿using NutricaoFacil.Domain.Entities.Nutrition;
+﻿using NutricaoFacil.Domain.Entities.Glp1;
+using NutricaoFacil.Domain.Entities.Nutrition;
+using NutricaoFacil.Infrastructure.Persistence.Mongo;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -54,6 +56,13 @@ namespace NutricaoFacil.Infrastructure.BackgroundServices
             var goalsCol = database.GetCollection<DailyNutritionGoal>("DailyGoals");
 
             var patients = await patientsCol.Find(new BsonDocument()).ToListAsync();
+
+            // Modo GLP-1: comer pouco é esperado, então o "dia abaixo" usa o piso calórico do Glp1Profiles
+            // (ex.: 1.200 kcal) em vez de 70% da meta calórica do cadastro
+            var pisoGlp1PorTelefone = (await database.GetCollection<Glp1Profile>(MongoCollectionNames.Glp1Profiles)
+                    .Find(x => x.Enabled && x.ActivationStep == null && x.CalorieFloorKcal != null)
+                    .ToListAsync())
+                .ToDictionary(x => x.Id, x => x.CalorieFloorKcal!.Value);
             var dataHoje = DateTime.UtcNow.Date;
             var dataLimite = dataHoje.AddDays(-7); // Analisa os últimos 7 dias
 
@@ -91,11 +100,14 @@ namespace NutricaoFacil.Infrastructure.BackgroundServices
                     {
                         var diasRegistrados = logs.GroupBy(x => x.LoggedAt.Date);
                         int diasAbaixoDaMeta = 0;
+                        double limiteDoDia = pisoGlp1PorTelefone.TryGetValue(phone, out var pisoGlp1)
+                            ? pisoGlp1
+                            : targetCalories * 0.7;
 
                         foreach (var dia in diasRegistrados)
                         {
                             var caloriasDoDia = dia.Sum(x => x.Calories);
-                            if (caloriasDoDia < (targetCalories * 0.7))
+                            if (caloriasDoDia < limiteDoDia)
                             {
                                 diasAbaixoDaMeta++;
                             }

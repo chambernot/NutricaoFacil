@@ -241,7 +241,9 @@ public class NutritionAgentServiceFalhaTests
 
         await agente.GenerateSmartSubstitutionAsync("frango", new MacroSummaryDto(800, 50, 80, 20), "", "", modoGlp1);
 
-        Assert.Equal(modoGlp1, TextoDaMensagem(factory.UltimoCorpo!, 0).Contains("REGRAS DE SEGURANÇA DO MODO GLP-1"));
+        var prompt = TextoDaMensagem(factory.UltimoCorpo!, 0);
+        Assert.Equal(modoGlp1, prompt.Contains("REGRAS DE SEGURANÇA DO MODO GLP-1"));
+        Assert.Equal(!modoGlp1, prompt.Contains("Saldo calórico e macros restantes")); // GLP-1 não orienta por saldo
     }
 
     [Theory]

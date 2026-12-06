@@ -847,7 +847,8 @@ namespace NutricaoFacil.Api.Controllers
                     int totalAguaHoje = await ObterAguaDoDiaAsync(senderPhone, DateTime.UtcNow);
                     int metaAguaDiaria = await ObterMetaAguaAsync(senderPhone, DateTime.UtcNow);
 
-                    string respostaAgua = $"💧 {totalAguaHoje} / {metaAguaDiaria} ml de água registrados com sucesso! 🚰";
+                    string respostaAgua = $"💧 {totalAguaHoje} / {metaAguaDiaria} ml de água registrados com sucesso! 🚰" +
+                                          AnotacaoGlp1(glp1Mensagem);
                     await _whatsAppSender.SendTextMessageAsync(senderPhone, respostaAgua);
                     await _nutritionRepository.SalvarMensagemHistoricoAsync(senderPhone, "assistant", respostaAgua);
                     return Ok();
@@ -879,6 +880,19 @@ namespace NutricaoFacil.Api.Controllers
                         );
 
                         string respostaPeso = $"⚖️ Peso de *{pesoInformado:F1} kg* registrado com sucesso! Continue firme no foco da evolução! 🎯";
+
+                        // Modo GLP-1: as metas de proteína e água dependem do peso
+                        try
+                        {
+                            var metasGlp1 = await _glp1Handler.AtualizarMetasPorPesoAsync(senderPhone, pesoInformado);
+                            if (metasGlp1 != null) respostaPeso += "\n\n" + metasGlp1;
+                        }
+                        catch (Exception exGlp1)
+                        {
+                            _logger.LogError(exGlp1, "Falha ao atualizar as metas GLP-1 de {Phone} pelo peso.", senderPhone);
+                        }
+
+                        respostaPeso += AnotacaoGlp1(glp1Mensagem);
                         await _whatsAppSender.SendTextMessageAsync(senderPhone, respostaPeso);
                         await _nutritionRepository.SalvarMensagemHistoricoAsync(senderPhone, "assistant", respostaPeso);
                         return Ok();
@@ -939,7 +953,8 @@ namespace NutricaoFacil.Api.Controllers
                                                 $"• *Calorias Ingeridas:* {ingerido} kcal\n" +
                                                 $"• *Gasto em Treinos:* {gasto} kcal\n" +
                                                 $"• *Saldo Líquido Atual:* {saldoLiquido} kcal\n\n" +
-                                                $"_Você pode consumir mais {restante} kcal hoje._";
+                                                $"_Você pode consumir mais {restante} kcal hoje._" +
+                                                AnotacaoGlp1(glp1Mensagem);
 
                         await _whatsAppSender.SendTextMessageAsync(senderPhone, respostaTreino);
                         await _nutritionRepository.SalvarMensagemHistoricoAsync(senderPhone, "assistant", respostaTreino);
@@ -1088,10 +1103,7 @@ namespace NutricaoFacil.Api.Controllers
                 var respostaTexto = WhatsAppMealResponseFormatter.FormatarRefeicao(result, statusDoDia, glp1Dia);
 
                 // Modo GLP-1: mensagem com sintoma + comida ("comi pizza e fiquei enjoada")
-                if (!string.IsNullOrEmpty(glp1Mensagem?.TextoParaAnexar))
-                {
-                    respostaTexto += "\n\n" + glp1Mensagem.TextoParaAnexar;
-                }
+                respostaTexto += AnotacaoGlp1(glp1Mensagem);
                 await _whatsAppSender.SendTextMessageAsync(senderPhone, respostaTexto);
                 await _nutritionRepository.SalvarMensagemHistoricoAsync(senderPhone, "assistant", respostaTexto);
 
@@ -1155,6 +1167,11 @@ namespace NutricaoFacil.Api.Controllers
 
         private static string GerarBarraProgresso(decimal atual, decimal meta, int tamanhoBarra = 10) =>
             WhatsAppMealResponseFormatter.GerarBarraProgresso(atual, meta, tamanhoBarra);
+
+        // Modo GLP-1: sintoma que veio junto com o registro ("bebi 500 ml e fiquei enjoada"). O sintoma já foi gravado
+        // pelo handler; aqui só vai a anotação com a dica no fim da resposta. Vazio para todos os outros casos.
+        private static string AnotacaoGlp1(Glp1MessageResult? glp1Mensagem) =>
+            string.IsNullOrEmpty(glp1Mensagem?.TextoParaAnexar) ? string.Empty : "\n\n" + glp1Mensagem.TextoParaAnexar;
 
         // Falha no Modo GLP-1 nunca interrompe o atendimento: volta para o formato normal
         private async Task<Glp1DayContext?> ObterContextoGlp1Async(string phone, DateTime agoraUtc)
@@ -1466,6 +1483,15 @@ namespace NutricaoFacil.Api.Controllers
                                     continue;
                                 }
                             }
+                        }
+
+                        // Modo GLP-1: resumo próprio (proteína e água), sem "faltaram X kcal" nem chamada de IA
+                        var glp1Dia = await ObterContextoGlp1Async(phone, DateTime.UtcNow);
+                        if (glp1Dia != null)
+                        {
+                            await _whatsAppSender.SendTextMessageAsync(phone, WhatsAppMealResponseFormatter.FormatarFimDoDiaGlp1(glp1Dia));
+                            enviados++;
+                            continue;
                         }
 
                         var goal = await _nutritionRepository.ObterMetaDiariaAsync(phone, dataHojeBrDt);

@@ -25,6 +25,7 @@ public class Glp1WhatsAppHandler
         "• *glp1*: ativa o modo ou mostra suas metas\n" +
         "• *glp1 status*: mostra seus dados GLP-1\n" +
         "• *sair glp1*: desativa o modo\n" +
+        "• *glp1 atualizar*: muda medicamento, dose ou dia da aplicação\n" +
         "• *parar lembretes glp1* / *voltar lembretes glp1*\n" +
         "• *glp1 testar lembrete* / *glp1 testar alerta*\n" +
         "• *glp1 reset*: apaga seus dados GLP-1";
@@ -63,6 +64,7 @@ public class Glp1WhatsAppHandler
     private const string Comandos =
         "Comandos:\n" +
         "• *glp1 status*: mostra seus dados GLP-1\n" +
+        "• *glp1 atualizar*: muda medicamento, dose ou dia\n" +
         "• *parar lembretes glp1*: para os lembretes\n" +
         "• *sair glp1*: desativa o modo";
 
@@ -159,6 +161,10 @@ public class Glp1WhatsAppHandler
             case "glp1testarlembrete":
             case "glp1testaralerta":
                 await EnviarTesteDeLembreteAsync(phone, alerta: comando == "glp1testaralerta");
+                return Glp1MessageResult.Tratado;
+
+            case "glp1atualizar":
+                await IniciarAtualizacaoAsync(phone);
                 return Glp1MessageResult.Tratado;
         }
 
@@ -397,14 +403,80 @@ public class Glp1WhatsAppHandler
         await IrParaEtapaAsync(perfil, Glp1ActivationSteps.Consentimento, PerguntaConsentimento);
     }
 
+    // ---------------------------------------------------------------- atualização do tratamento
+
+    public const string RespostaAtualizacaoConcluida = "Dados do tratamento atualizados ✅";
+    public const string RespostaAtualizacaoCancelada = "Atualização cancelada. Seus dados do Modo GLP-1 continuam guardados.";
+
+    // "glp1 atualizar": refaz medicamento, dose e dia da aplicação, sem repetir consentimento nem dados corporais
+    private async Task IniciarAtualizacaoAsync(string phone)
+    {
+        var perfil = await _repository.ObterPerfilAsync(phone);
+        if (perfil == null || !AtivacaoConcluida(perfil))
+        {
+            await EnviarAsync(phone, RespostaNaoAtivo);
+            return;
+        }
+
+        perfil.ActivationStep = Glp1ActivationSteps.Medicamento;
+        perfil.UpdatedAt = DateTime.UtcNow;
+        await _repository.SalvarPerfilAsync(perfil);
+        await EnviarAsync(phone, "Vamos atualizar os dados do seu tratamento. _(Mande CANCELAR para manter os dados atuais.)_\n\n" + PerguntaMedicamento);
+    }
+
+    // Atualização = perfil que já concluiu a ativação antes (tem metas) e voltou para as etapas do tratamento
+    private static bool EmAtualizacao(Glp1Profile perfil) =>
+        !string.IsNullOrEmpty(perfil.ActivationStep) && perfil.ProteinTargetG.HasValue && perfil.ConsentAt.HasValue;
+
+    // Cancelar no meio: na ativação apaga tudo; na atualização só encerra a etapa e mantém os dados
+    private async Task CancelarEtapaAsync(Glp1Profile perfil)
+    {
+        if (EmAtualizacao(perfil))
+        {
+            perfil.ActivationStep = null;
+            perfil.UpdatedAt = DateTime.UtcNow;
+            await _repository.SalvarPerfilAsync(perfil);
+            await EnviarAsync(perfil.Id, RespostaAtualizacaoCancelada);
+            return;
+        }
+
+        await _repository.ApagarPerfilAsync(perfil.Id);
+        await EnviarAsync(perfil.Id, RespostaAtivacaoCancelada);
+    }
+
+    // ---------------------------------------------------------------- peso novo
+
+    // Chamado pelo WhatsAppController depois do registro "peso 72kg". Recalcula as metas do Modo GLP-1 e devolve
+    // o texto para acrescentar à resposta, ou nulo (sem o modo, peso fora da faixa ou metas iguais).
+    public async Task<string?> AtualizarMetasPorPesoAsync(string phone, decimal pesoKg)
+    {
+        if (!TelefoneLiberado(phone) || pesoKg < 30 || pesoKg > 300) return null;
+
+        var perfil = await _repository.ObterPerfilAsync(phone);
+        if (perfil == null || !perfil.Enabled || !AtivacaoConcluida(perfil)) return null;
+
+        var metas = _calculator.Calcular(pesoKg);
+        if (metas.ProteinTargetG == perfil.ProteinTargetG && metas.WaterTargetMl == perfil.WaterTargetMl && metas.CalorieFloorKcal == perfil.CalorieFloorKcal)
+        {
+            return null;
+        }
+
+        perfil.ProteinTargetG = metas.ProteinTargetG;
+        perfil.CalorieFloorKcal = metas.CalorieFloorKcal;
+        perfil.WaterTargetMl = metas.WaterTargetMl;
+        perfil.UpdatedAt = DateTime.UtcNow;
+        await _repository.SalvarPerfilAsync(perfil);
+
+        return "💉 *Metas do Modo GLP-1 atualizadas para o novo peso.*\n" + TextoMetas(perfil);
+    }
+
     private async Task SairAsync(string phone)
     {
         var perfil = await _repository.ObterPerfilAsync(phone);
 
         if (perfil != null && !string.IsNullOrEmpty(perfil.ActivationStep))
         {
-            await _repository.ApagarPerfilAsync(phone);
-            await EnviarAsync(phone, RespostaAtivacaoCancelada);
+            await CancelarEtapaAsync(perfil);
             return;
         }
 
@@ -428,8 +500,7 @@ public class Glp1WhatsAppHandler
 
         if (resposta == "cancelar")
         {
-            await _repository.ApagarPerfilAsync(perfil.Id);
-            await EnviarAsync(perfil.Id, RespostaAtivacaoCancelada);
+            await CancelarEtapaAsync(perfil);
             return;
         }
 
@@ -535,6 +606,17 @@ public class Glp1WhatsAppHandler
         }
 
         perfil.InjectionWeekday = dia;
+
+        // "glp1 atualizar" termina aqui: peso, altura, sexo e metas continuam os mesmos
+        if (EmAtualizacao(perfil))
+        {
+            perfil.ActivationStep = null;
+            perfil.UpdatedAt = DateTime.UtcNow;
+            await _repository.SalvarPerfilAsync(perfil);
+            await EnviarAsync(perfil.Id, RespostaAtualizacaoConcluida + "\n\n" + TextoMetas(perfil) + "\n\n" + Comandos);
+            return;
+        }
+
         await IrParaEtapaAsync(perfil, Glp1ActivationSteps.DadosCorporais, PerguntaDadosCorporais);
     }
 
