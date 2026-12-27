@@ -64,6 +64,11 @@ try
 
     builder.Services.AddControllers();
 
+    // Agendador interno das mensagens automáticas (substitui o agendador externo). Desligado por padrão: Agendador:Habilitado
+    builder.Services.Configure<NutricaoFacil.Api.Scheduling.AgendadorOptions>(
+        builder.Configuration.GetSection(NutricaoFacil.Api.Scheduling.AgendadorOptions.SectionName));
+    builder.Services.AddHostedService<NutricaoFacil.Api.Scheduling.AgendadorHostedService>();
+
     // Cliente HTTP nomeado usado nas chamadas ao Gemini pelos controllers
     builder.Services.AddHttpClient("Gemini");
 

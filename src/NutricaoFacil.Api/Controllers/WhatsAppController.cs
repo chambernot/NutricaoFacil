@@ -1407,6 +1407,11 @@ namespace NutricaoFacil.Api.Controllers
                 await logCollection.InsertOneAsync(new MongoDB.Bson.BsonDocument { { "_id", logId }, { "ExecutedAt", DateTime.UtcNow } });
 
                 var telefones = await _nutritionRepository.ObterTelefonesAtivosAsync();
+                // Mensagens automáticas só para quem usa por conta própria: sem nutricionista e sem ser parceiro
+                int totalAntesDoFiltro = telefones.Count;
+                var foraDoPublico = await PublicoMensagensAutomaticas.ObterExcluidosAsync(_database);
+                telefones = telefones.Where(t => !foraDoPublico.Contains(t)).ToList();
+                int ignoradosPublico = totalAntesDoFiltro - telefones.Count;
                 var trialCollection = _database.GetCollection<MongoDB.Bson.BsonDocument>("B2C_Trial_Users");
                 int enviados = 0, falhas = 0;
 
@@ -1430,7 +1435,7 @@ namespace NutricaoFacil.Api.Controllers
                     }
                     catch { falhas++; }
                 }
-                return Ok(new { success = true, message = $"Rotina executada. Refeição: {mealTime}. Enviados: {enviados}, Falhas: {falhas}" });
+                return Ok(new { success = true, message = $"Rotina executada. Refeição: {mealTime}. Enviados: {enviados}, Falhas: {falhas}, Fora do público: {ignoradosPublico}" });
             }
             catch (Exception)
             {
@@ -1464,6 +1469,11 @@ namespace NutricaoFacil.Api.Controllers
                 await logCollection.InsertOneAsync(new MongoDB.Bson.BsonDocument { { "_id", logId }, { "ExecutedAt", DateTime.UtcNow } });
 
                 var telefones = await _nutritionRepository.ObterTelefonesAtivosAsync();
+                // Mensagens automáticas só para quem usa por conta própria: sem nutricionista e sem ser parceiro
+                int totalAntesDoFiltro = telefones.Count;
+                var foraDoPublico = await PublicoMensagensAutomaticas.ObterExcluidosAsync(_database);
+                telefones = telefones.Where(t => !foraDoPublico.Contains(t)).ToList();
+                int ignoradosPublico = totalAntesDoFiltro - telefones.Count;
                 var trialCollection = _database.GetCollection<MongoDB.Bson.BsonDocument>("B2C_Trial_Users");
                 int enviados = 0, falhas = 0;
 
@@ -1521,7 +1531,7 @@ namespace NutricaoFacil.Api.Controllers
                     }
                 }
 
-                return Ok(new { success = true, message = $"Feedback diário concluído. Enviados: {enviados}, Falhas: {falhas}" });
+                return Ok(new { success = true, message = $"Feedback diário concluído. Enviados: {enviados}, Falhas: {falhas}, Fora do público: {ignoradosPublico}" });
             }
             catch (Exception ex)
             {
@@ -1566,6 +1576,12 @@ namespace NutricaoFacil.Api.Controllers
                 );
 
                 var expiredUsers = await trialCollection.Find(filter).ToListAsync();
+
+                // Mensagens automáticas só para quem usa por conta própria: sem nutricionista e sem ser parceiro
+                var foraDoPublico = await PublicoMensagensAutomaticas.ObterExcluidosAsync(_database);
+                expiredUsers = expiredUsers
+                    .Where(u => !(u.TryGetValue("_id", out var idPublico) && idPublico.IsString && foraDoPublico.Contains(idPublico.AsString)))
+                    .ToList();
 
                 // Log para ver se o filtro encontrou alguém na base
                 _logger.LogInformation("[SendExpiredOffers] Encontrados {Count} usuários elegíveis para oferta de expiração hoje.", expiredUsers.Count);
@@ -1636,6 +1652,15 @@ namespace NutricaoFacil.Api.Controllers
                     Builders<MongoDB.Bson.BsonDocument>.Filter.Lte("TrialStartDate", utcNow));
 
                 var trialUsers = await trialCollection.Find(filter).ToListAsync();
+
+                // Mensagens automáticas só para quem usa por conta própria: sem nutricionista e sem ser parceiro
+                var foraDoPublico = await PublicoMensagensAutomaticas.ObterExcluidosAsync(_database);
+                int totalAntesDoFiltro = trialUsers.Count;
+                trialUsers = trialUsers
+                    .Where(u => !(u.TryGetValue("_id", out var idPublico) && idPublico.IsString && foraDoPublico.Contains(idPublico.AsString)))
+                    .ToList();
+                int ignoradosPublico = totalAntesDoFiltro - trialUsers.Count;
+
                 int sentCount = 0, skippedNotCampaignDay = 0, skippedAlreadyInteracted = 0, skippedAlreadySent = 0, errors = 0;
 
                 foreach (var user in trialUsers)
@@ -1686,7 +1711,7 @@ namespace NutricaoFacil.Api.Controllers
                     }
                 }
 
-                return Ok(new { success = true, message = $"Campanha concluída. Enviados: {sentCount}; já interagiram hoje: {skippedAlreadyInteracted}; já enviados: {skippedAlreadySent}; fora dos dias da campanha: {skippedNotCampaignDay}; erros: {errors}" });
+                return Ok(new { success = true, message = $"Campanha concluída. Enviados: {sentCount}; já interagiram hoje: {skippedAlreadyInteracted}; já enviados: {skippedAlreadySent}; fora dos dias da campanha: {skippedNotCampaignDay}; fora do público: {ignoradosPublico}; erros: {errors}" });
             }
             catch (Exception ex)
             {
@@ -2399,6 +2424,11 @@ Retorne APENAS o texto da mensagem pronto para envio.
                 await logCollection.InsertOneAsync(new MongoDB.Bson.BsonDocument { { "_id", logId }, { "ExecutedAt", DateTime.UtcNow } });
 
                 var telefones = await _nutritionRepository.ObterTelefonesAtivosAsync();
+                // Mensagens automáticas só para quem usa por conta própria: sem nutricionista e sem ser parceiro
+                int totalAntesDoFiltro = telefones.Count;
+                var foraDoPublico = await PublicoMensagensAutomaticas.ObterExcluidosAsync(_database);
+                telefones = telefones.Where(t => !foraDoPublico.Contains(t)).ToList();
+                int ignoradosPublico = totalAntesDoFiltro - telefones.Count;
                 var trialCollection = _database.GetCollection<MongoDB.Bson.BsonDocument>("B2C_Trial_Users");
 
                 int enviados = 0, falhas = 0, ignoradosMetaBatida = 0;
@@ -2445,7 +2475,7 @@ Retorne APENAS o texto da mensagem pronto para envio.
                     }
                 }
 
-                return Ok(new { success = true, message = $"Lembrete das {horaBrasilia}h concluído. Enviados: {enviados}, Meta já batida: {ignoradosMetaBatida}, Falhas: {falhas}" });
+                return Ok(new { success = true, message = $"Lembrete das {horaBrasilia}h concluído. Enviados: {enviados}, Meta já batida: {ignoradosMetaBatida}, Falhas: {falhas}, Fora do público: {ignoradosPublico}" });
             }
             catch (Exception ex)
             {

@@ -83,6 +83,8 @@ Em produção tudo vem de variáveis de ambiente (dois sublinhados no lugar dos 
 | `CronSecret` | Sim | Cabeçalho `X-Cron-Secret` dos crons |
 | `NutritionistDefaultKey` | Sim | Chave mestre do portal da nutricionista (`X-Nutri-Key`) |
 | `Glp1__AllowedPhones__0`, `__1`... | Não | Telefones (só dígitos) liberados no Modo GLP-1 |
+| `Agendador__Habilitado` | Não | `true` liga o agendador interno das mensagens automáticas (padrão `false`). Veja [Agendador interno](#agendador-interno) |
+| `Agendador__ToleranciaMinutos` | Não | Quanto tempo depois do horário a tarefa ainda pode rodar (padrão 30) |
 | `ApplicationInsights__ConnectionString` | Não | Telemetria |
 | `Cors__AllowedOrigins__0`... | Não | Origens liberadas fora do desenvolvimento |
 
@@ -99,7 +101,33 @@ Em produção tudo vem de variáveis de ambiente (dois sublinhados no lugar dos 
 | Refeições e metas | `/api/nutrition/*` |
 | Saúde | `GET /api/health` |
 
-Os horários dos crons são configurados no agendador externo, não neste repositório. O Modo GLP-1 usa `tipo=lembrete` às 9h e `tipo=alerta` às 21h (Brasília); veja [docs/glp1-templates.md](docs/glp1-templates.md).
+Os horários podem ficar no agendador externo (as rotas acima) **ou** no agendador interno da API, descrito abaixo. O Modo GLP-1 usa `tipo=lembrete` às 9h e `tipo=alerta` às 21h (Brasília); veja [docs/glp1-templates.md](docs/glp1-templates.md).
+
+### Agendador interno
+
+A API pode disparar as mensagens automáticas sozinha, sem agendador externo. Vem **desligado**; para ligar, defina `Agendador__Habilitado=true` (e `CronSecret`, que continua obrigatório). Ele chama os mesmos métodos das rotas `send-*`, com as mesmas regras e a mesma proteção contra envio repetido, então não há risco de duplicar mensagens se o agendador externo continuar ligado durante a transição. Mesmo assim, desligue o externo depois de validar.
+
+Horários padrão (Brasília):
+
+| Horário | Ação | Rota equivalente |
+|---|---|---|
+| 09:00 | `glp1-lembrete` | `send-glp1-reminders?tipo=lembrete` |
+| 09:30 | `lembrete-diario` | `send-daily-reminders` |
+| 10:00 | `ofertas-expiradas` | `send-expired-offers` |
+| 12:00 | `lembrete-diario` | `send-daily-reminders` |
+| 20:30 | `feedback-fim-do-dia` | `send-end-of-day-feedback` |
+| 21:00 | `glp1-alerta` | `send-glp1-reminders?tipo=alerta` |
+
+Ações também aceitas: `lembrete-agua` (`send-water-reminders`) e `lembrete-trial` (`send-trial-reminders`). Para mudar os horários ou incluir essas duas, informe a lista completa por variáveis de ambiente (ela **substitui** a padrão):
+
+```
+Agendador__Tarefas__0__Acao=lembrete-diario     Agendador__Tarefas__0__Horario=09:30
+Agendador__Tarefas__1__Acao=lembrete-agua       Agendador__Tarefas__1__Horario=14:00
+```
+
+Uma tarefa que passa do horário mais a tolerância sem rodar (serviço fora do ar) fica para o dia seguinte. No Render, serviço gratuito dorme sem tráfego e nada dispara; o agendador interno só vale com o serviço sempre ligado.
+
+Mensagens automáticas por template **não** vão para pacientes acompanhados por nutricionista nem para parceiros; só para quem usa por conta própria.
 
 ## Documentação
 
